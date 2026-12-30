@@ -166,7 +166,10 @@ function monthRow(cat) {
 function renderMonth() {
   $('month-title').textContent = `${MONTHS[state.month]} ${state.year}`;
   $('copy-prev').textContent = `Copiar de ${MONTHS[(state.month + 11) % 12].toLowerCase()} lo que falta`;
-  $('rows').replaceChildren(...state.cats.map(monthRow));
+  // Títulos solo visuales: cada campo ya tiene su propia etiqueta para lectores de pantalla.
+  const titles = el('div', { className: 'cols', 'aria-hidden': 'true' },
+    ...['Concepto', 'Total', 'Fecha de vencimiento'].map(textContent => el('span', { textContent })));
+  $('rows').replaceChildren(titles, ...state.cats.map(monthRow));
   renderMonthTotals();
 }
 
