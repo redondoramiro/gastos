@@ -1,0 +1,4 @@
+# Datos personales: nunca subirlos al repositorio
+respaldo-gastos-*.json
+gastos-*.csv
+gastos.json

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="es-AR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex">
+<meta name="color-scheme" content="light dark">
+<title>Gastos mensuales</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23157347'/%3E%3Cpath d='M4 8.5l2.7 2.7L12 5.5' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="top">
+  <h1>Gastos</h1>
+  <button type="button" id="sync" class="off">Conectar con GitHub</button>
+  <div class="year" role="group" aria-label="Año">
+    <button type="button" id="year-prev" aria-label="Año anterior">‹</button>
+    <strong id="year"></strong>
+    <button type="button" id="year-next" aria-label="Año siguiente">›</button>
+  </div>
+</header>
+
+<nav id="nav" aria-label="Meses"></nav>
+
+<main>
+  <section id="month-view">
+    <div class="head">
+      <h2 id="month-title"></h2>
+      <dl class="totals">
+        <div class="main"><dt>Total</dt><dd id="t-total"></dd></div>
+        <div><dt>Pagado</dt><dd id="t-paid"></dd></div>
+        <div><dt>Pendiente</dt><dd id="t-due"></dd></div>
+      </dl>
+    </div>
+    <div class="rows" id="rows"></div>
+    <div class="actions">
+      <button type="button" id="copy-prev"></button>
+      <button type="button" id="edit-cats">Editar conceptos</button>
+    </div>
+  </section>
+
+  <section id="year-view" hidden>
+    <div class="head">
+      <h2 id="year-title"></h2>
+      <dl class="totals">
+        <div class="main"><dt>Total del año</dt><dd id="y-total"></dd></div>
+        <div><dt>Pagado</dt><dd id="y-paid"></dd></div>
+        <div><dt>Pendiente</dt><dd id="y-due"></dd></div>
+      </dl>
+    </div>
+    <div class="scroll" tabindex="0" role="region" aria-label="Tabla anual"><table id="year-table"></table></div>
+    <p class="hint">En verde, lo pagado. Tocá una celda para editarla.</p>
+    <div class="actions"><button type="button" id="csv">Descargar para Excel (CSV)</button></div>
+  </section>
+</main>
+
+<footer>
+  <p id="backup-status"></p>
+  <div class="actions">
+    <button type="button" id="export">Descargar respaldo</button>
+    <button type="button" id="import">Restaurar respaldo</button>
+    <input type="file" id="import-file" accept=".json,application/json" hidden>
+  </div>
+</footer>
+
+<dialog id="cats" aria-labelledby="cats-title">
+  <h2 id="cats-title">Conceptos</h2>
+  <ul id="cat-list"></ul>
+  <form id="cat-form">
+    <input id="cat-new" aria-label="Nuevo concepto" placeholder="Nuevo concepto" maxlength="40" required>
+    <button>Agregar</button>
+  </form>
+  <div class="actions"><button type="button" id="cats-close">Listo</button></div>
+</dialog>
+
+<dialog id="sync-dialog" aria-labelledby="sync-title">
+  <h2 id="sync-title">Guardar en GitHub</h2>
+  <p id="sync-message" role="status"></p>
+  <form id="sync-form">
+    <ol>
+      <li>Creá un <a href="https://github.com/new?name=gastos-datos&amp;visibility=private" target="_blank" rel="noopener">repositorio privado</a> llamado <b>gastos-datos</b>.</li>
+      <li>Creá una <a href="https://github.com/settings/personal-access-tokens/new?name=Gastos&amp;expires_in=366&amp;contents=write" target="_blank" rel="noopener">clave de acceso</a>. En "Repository access" elegí "Only select repositories" y marcá solo <b>gastos-datos</b>. El permiso "Contents" tiene que decir "Read and write".</li>
+      <li>Completá estos datos. La clave queda guardada en este dispositivo.</li>
+    </ol>
+    <label>Repositorio <input id="sync-repo" placeholder="usuario/gastos-datos" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+    <label>Clave <input id="sync-token" type="password" placeholder="github_pat_…" autocomplete="off" required></label>
+    <div class="actions">
+      <button id="sync-connect" class="primary">Conectar</button>
+      <button type="button" id="sync-now" hidden>Sincronizar ahora</button>
+      <button type="button" id="sync-off" hidden>Desconectar</button>
+      <button type="button" id="sync-close">Cerrar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script src="db.js"></script>
+<script src="sync.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
