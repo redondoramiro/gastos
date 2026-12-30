@@ -19,6 +19,7 @@ function el(tag, props = {}, ...children) {
 const num = n => n.toLocaleString('es-AR',
   { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
 const money = n => '$ ' + num(n);
+const dollars = n => 'US$ ' + num(n);
 const sum = list => Math.round(list.reduce((a, n) => a + (n || 0) * 100, 0)) / 100;
 
 // Acepta 815000, 815.000, 37.362,50 y 37362.50. Vacío => null. Inválido => NaN.
@@ -45,13 +46,26 @@ function nextMonth(iso) {
 }
 
 const getEntry = (month, category) => state.entries.get(`${month}:${category}`)
-  || { id: `${month}:${category}`, month, category, amount: null, due: '', paid: false, note: '' };
-const isEmpty = e => e.amount === null && !e.due && !e.paid && !e.note;
+  || { id: `${month}:${category}`, month, category, amount: null, usd: null, due: '', paid: false, note: '' };
+const isEmpty = e => e.amount === null && e.usd === null && !e.due && !e.paid && !e.note;
 
-function totals(entries) {
-  const total = sum(entries.map(e => e.amount));
-  const paid = sum(entries.filter(e => e.paid).map(e => e.amount));
+// field: 'amount' (pesos) o 'usd' (dólares). Nunca se suman entre sí.
+function totals(entries, field = 'amount') {
+  const total = sum(entries.map(e => e[field]));
+  const paid = sum(entries.filter(e => e.paid).map(e => e[field]));
   return { total, paid, due: sum([total, -paid]) };
+}
+const hasUsd = cat => cat.usd || [...state.entries.values()].some(e => e.category === cat.id && e.usd !== null);
+const anyUsd = () => state.cats.some(hasUsd);
+
+// prefix: 't' para el mes, 'y' para el año.
+function showTotals(prefix, entries) {
+  const [ars, usd] = [totals(entries), totals(entries, 'usd')];
+  for (const key of ['total', 'paid', 'due']) {
+    $(`${prefix}-${key}`).textContent = money(ars[key]);
+    $(`${prefix}-${key}-usd`).textContent = dollars(usd[key]);
+    $(`${prefix}-${key}-usd`).hidden = !anyUsd();
+  }
 }
 
 let toastTimer;
@@ -97,10 +111,7 @@ function renderNav() {
 
 function renderMonthTotals() {
   const key = monthKey(state.year, state.month);
-  const t = totals(state.cats.map(c => getEntry(key, c.id)));
-  $('t-total').textContent = money(t.total);
-  $('t-paid').textContent = money(t.paid);
-  $('t-due').textContent = money(t.due);
+  showTotals('t', state.cats.map(c => getEntry(key, c.id)));
 }
 
 function dueStatus(e) {
@@ -117,9 +128,34 @@ function monthRow(cat) {
   const e = () => getEntry(key, cat.id);
   const first = e();
 
-  const amount = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0',
-    className: 'amount', id: 'amount-' + cat.id, value: first.amount === null ? '' : num(first.amount),
-    'aria-label': `Importe de ${cat.name}` });
+  const amountInput = (field, props) => {
+    const input = el('input', { type: 'text', inputMode: 'decimal', autocomplete: 'off', placeholder: '0',
+      value: first[field] === null ? '' : num(first[field]), ...props });
+    input.onchange = () => {
+      const value = parseAmount(input.value);
+      const bad = Number.isNaN(value);
+      input.setAttribute('aria-invalid', bad);
+      if (bad) return toast(`"${input.value}" no es un importe válido y no se guardó. Ejemplo: 37.362,50`, true);
+      input.value = value === null ? '' : num(value);
+      update({ [field]: value });
+    };
+    input.onfocus = () => input.select();
+    // Enter baja al siguiente importe, como en una planilla.
+    input.onkeydown = ev => {
+      if (ev.key !== 'Enter') return;
+      const all = [...$('rows').querySelectorAll('.amount')];
+      const next = all[all.indexOf(input) + 1];
+      if (next) next.focus(); else input.blur();
+    };
+    return input;
+  };
+  const usd = hasUsd(cat);
+  const amount = amountInput('amount', { className: 'amount', id: 'amount-' + cat.id,
+    'aria-label': `Importe de ${cat.name}${usd ? ' en pesos' : ''}` });
+  const amounts = !usd ? amount : el('div', { className: 'amounts' },
+    el('span', { textContent: '$' }), amount,
+    el('span', { textContent: 'US$' }), amountInput('usd', { className: 'amount usd',
+      'aria-label': `Importe de ${cat.name} en dólares` }));
   const due = el('input', { type: 'date', value: first.due, 'aria-label': `Vencimiento de ${cat.name}` });
   const paid = el('input', { type: 'checkbox', checked: first.paid });
   const note = el('input', { type: 'text', className: 'note', value: first.note, maxLength: 120,
@@ -127,7 +163,7 @@ function monthRow(cat) {
   const status = el('span', { className: 'status' });
   const row = el('div', { className: 'row' },
     el('div', { className: 'name' }, el('label', { htmlFor: amount.id, textContent: cat.name }), status),
-    amount, due, el('label', { className: 'paid' }, paid, 'Pagado'), note);
+    amounts, due, el('label', { className: 'paid' }, paid, 'Pagado'), note);
 
   const paint = () => {
     const [text, cls] = dueStatus(e());
@@ -141,21 +177,6 @@ function monthRow(cat) {
     renderMonthTotals();
   };
 
-  amount.onchange = () => {
-    const value = parseAmount(amount.value);
-    const bad = Number.isNaN(value);
-    amount.setAttribute('aria-invalid', bad);
-    if (bad) return toast(`"${amount.value}" no es un importe válido y no se guardó. Ejemplo: 37.362,50`, true);
-    amount.value = value === null ? '' : num(value);
-    update({ amount: value });
-  };
-  amount.onfocus = () => amount.select();
-  // Enter baja al siguiente importe, como en una planilla.
-  amount.onkeydown = ev => {
-    if (ev.key !== 'Enter') return;
-    const next = row.nextElementSibling?.querySelector('.amount');
-    if (next) next.focus(); else amount.blur();
-  };
   due.onchange = () => update({ due: due.value });
   paid.onchange = () => update({ paid: paid.checked });
   note.onchange = () => update({ note: note.value.trim() });
@@ -177,10 +198,13 @@ async function copyPrevious() {
   const key = monthKey(state.year, state.month);
   const prev = state.month ? monthKey(state.year, state.month - 1) : monthKey(state.year - 1, 11);
   const fresh = state.cats
-    .filter(c => isEmpty(getEntry(key, c.id)) && getEntry(prev, c.id).amount !== null)
+    .filter(c => {
+      const p = getEntry(prev, c.id);
+      return isEmpty(getEntry(key, c.id)) && (p.amount !== null || p.usd !== null);
+    })
     .map(c => {
       const p = getEntry(prev, c.id);
-      return { ...getEntry(key, c.id), amount: p.amount, due: nextMonth(p.due) };
+      return { ...getEntry(key, c.id), amount: p.amount, usd: p.usd, due: nextMonth(p.due) };
     });
   if (!fresh.length) return toast('No hay nada para copiar del mes anterior.');
   fresh.forEach(e => state.entries.set(e.id, e));
@@ -194,23 +218,27 @@ async function copyPrevious() {
 
 function renderYear() {
   const keys = MONTHS.map((_, i) => monthKey(state.year, i));
-  const t = totals(keys.flatMap(k => state.cats.map(c => getEntry(k, c.id))));
   $('year-title').textContent = `Año ${state.year}`;
-  $('y-total').textContent = money(t.total);
-  $('y-paid').textContent = money(t.paid);
-  $('y-due').textContent = money(t.due);
+  const everything = keys.flatMap(k => state.cats.map(c => getEntry(k, c.id)));
+  showTotals('y', everything);
 
   const th = (text, scope) => el('th', { scope, textContent: text });
   const cell = (k, i, c) => {
     const e = getEntry(k, c.id);
+    const usd = e.usd === null ? '' : dollars(e.usd);
     const text = e.amount === null ? '' : num(e.amount);
+    const lines = [text, usd].filter(Boolean);
     const b = el('button', { type: 'button', onclick: () => go('month', i, c.id),
-      'aria-label': `${c.name}, ${MONTHS[i]}: ${text || 'sin cargar'}${e.paid ? ', pagado' : ''}` },
-      el('span', { textContent: text || '–' }),
+      'aria-label': `${c.name}, ${MONTHS[i]}: ${lines.join(' y ') || 'sin cargar'}${e.paid ? ', pagado' : ''}` },
+      ...(lines.length ? lines : ['–']).map(textContent => el('span', { textContent })),
       ...(e.due ? [el('small', { textContent: dateText(e.due) })] : []));
-    return el('td', { className: (e.paid ? 'is-paid ' : '') + (text ? '' : 'none') }, b);
+    return el('td', { className: (e.paid ? 'is-paid ' : '') + (lines.length ? '' : 'none') }, b);
   };
-  const total = entries => el('td', { className: 'sum', textContent: num(totals(entries).total) });
+  const total = entries => {
+    const usd = totals(entries, 'usd').total;
+    return el('td', { className: 'sum' }, el('span', { textContent: num(totals(entries).total) }),
+      ...(usd ? [el('span', { textContent: dollars(usd) })] : []));
+  };
 
   $('year-table').replaceChildren(
     el('thead', {}, el('tr', {}, th('Mes', 'col'), ...state.cats.map(c => th(c.name, 'col')), th('Total', 'col'))),
@@ -218,7 +246,7 @@ function renderYear() {
       ...state.cats.map(c => cell(k, i, c)), total(state.cats.map(c => getEntry(k, c.id)))))),
     el('tfoot', {}, el('tr', {}, th('Total', 'row'),
       ...state.cats.map(c => total(keys.map(k => getEntry(k, c.id)))),
-      el('td', { className: 'sum', textContent: num(t.total) }))));
+      total(everything))));
 }
 
 function go(view, month = state.month, focusCat) {
@@ -251,7 +279,15 @@ function renderCats() {
       if (!value) { name.value = c.name; return; }
       saveCats(state.cats.map(x => x.id === c.id ? { ...x, name: value } : x));
     };
-    return el('li', {}, name,
+    const usd = el('input', { type: 'checkbox', checked: hasUsd(c), 'aria-label': `${c.name} también en dólares` });
+    usd.onchange = () => {
+      if (!usd.checked && [...state.entries.values()].some(e => e.category === c.id && e.usd !== null)) {
+        usd.checked = true;
+        return toast(`${c.name} tiene importes en dólares cargados. Borralos antes de quitar los dólares.`, true);
+      }
+      saveCats(state.cats.map(x => x.id === c.id ? { ...x, usd: usd.checked } : x));
+    };
+    return el('li', {}, name, el('label', { className: 'check', title: 'Cargar también en dólares' }, usd, 'US$'),
       btn('↑', `Subir ${c.name}`, () => moveCat(i, -1), i === 0),
       btn('↓', `Bajar ${c.name}`, () => moveCat(i, 1), i === state.cats.length - 1),
       btn('Borrar', `Borrar ${c.name}`, () => removeCat(c)));
@@ -289,6 +325,9 @@ async function removeCat(cat) {
 
 /* ---------- Respaldo ---------- */
 
+// Las versiones viejas de la app rechazan este formato en vez de borrar los dólares al guardar.
+const FORMAT = { app: 'gastos/2', version: 2 };
+
 function download(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
   const a = el('a', { href: url, download: name });
@@ -300,7 +339,7 @@ function download(name, text, type) {
 
 async function exportBackup() {
   const now = new Date();
-  download(`respaldo-gastos-${isoDay(now)}.json`, JSON.stringify({ app: 'gastos', version: 1,
+  download(`respaldo-gastos-${isoDay(now)}.json`, JSON.stringify({ ...FORMAT,
     categories: state.cats, entries: [...state.entries.values()] }, null, 2), 'application/json');
   if (await save(store => store('meta').put({ key: 'lastBackup', value: now.toISOString() }), { local: true }))
     state.lastBackup = now.toISOString();
@@ -309,22 +348,25 @@ async function exportBackup() {
 
 // Devuelve los datos ya limpios, o lanza un error si el archivo no es un respaldo válido.
 function readBackup(text) {
-  const data = JSON.parse(text);
-  if (data?.app !== 'gastos' || !Array.isArray(data.categories) || !Array.isArray(data.entries))
+  let data = JSON.parse(text);
+  if (data?.version > FORMAT.version) throw new Error('version');
+  const old = data?.app === 'gastos';
+  if ((!old && data?.app !== FORMAT.app) || !Array.isArray(data.categories) || !Array.isArray(data.entries))
     throw new Error('formato');
+  if (old) data = DB.migrate(data);
   const check = ok => { if (!ok) throw new Error('datos'); };
   const cats = data.categories.map((c, order) => {
     check(typeof c.id === 'string' && c.id && typeof c.name === 'string' && c.name);
-    return { id: c.id, name: c.name, order };
+    return { id: c.id, name: c.name, order, usd: c.usd === true };
   });
   const ids = new Set(cats.map(c => c.id));
   check(ids.size === cats.length);
   const entries = data.entries.map(e => {
     check(/^\d{4}-(0[1-9]|1[0-2])$/.test(e.month) && ids.has(e.category));
-    check(e.amount === null || (Number.isFinite(e.amount) && e.amount >= 0));
+    for (const n of [e.amount, e.usd ?? null]) check(n === null || (Number.isFinite(n) && n >= 0));
     check(e.due === '' || /^\d{4}-\d\d-\d\d$/.test(e.due));
     return { id: `${e.month}:${e.category}`, month: e.month, category: e.category,
-      amount: e.amount, due: e.due, paid: e.paid === true, note: String(e.note ?? '') };
+      amount: e.amount, usd: e.usd ?? null, due: e.due, paid: e.paid === true, note: String(e.note ?? '') };
   });
   return { cats, entries };
 }
@@ -356,11 +398,16 @@ async function importBackup(file) {
 function exportCsv() {
   const quote = v => `"${String(v).replace(/"/g, '""')}"`;
   const dec = n => n === null ? '' : String(n).replace('.', ',');
-  const rows = [['Mes', ...state.cats.map(c => c.name), 'Total']];
+  // Los conceptos en dólares ocupan dos columnas.
+  const cols = (cat, ars, usd) => hasUsd(cat) ? [ars, usd] : [ars];
+  const end = usd => anyUsd() ? [usd] : [];
+  const rows = [['Mes', ...state.cats.flatMap(c => cols(c, c.name, `${c.name} USD`)), 'Total', ...end('Total USD')]];
   MONTHS.forEach((m, i) => {
     const list = state.cats.map(c => getEntry(monthKey(state.year, i), c.id));
-    rows.push([m, ...list.map(e => dec(e.amount)), dec(totals(list).total)]);
-    rows.push([`Venc ${m.toLowerCase()}`, ...list.map(e => e.due && dateText(e.due)), '']);
+    rows.push([m, ...list.flatMap((e, j) => cols(state.cats[j], dec(e.amount), dec(e.usd))),
+      dec(totals(list).total), ...end(dec(totals(list, 'usd').total))]);
+    rows.push([`Venc ${m.toLowerCase()}`, ...list.flatMap((e, j) =>
+      cols(state.cats[j], e.due && dateText(e.due), '')), '', ...end('')]);
   });
   download(`gastos-${state.year}.csv`, '\ufeff' + rows.map(r => r.map(quote).join(';')).join('\r\n'),
     'text/csv;charset=utf-8');
@@ -370,7 +417,7 @@ function exportCsv() {
 
 // Si llegan datos de otro dispositivo mientras se escribe, se espera para no borrar lo escrito.
 let renderPending = false;
-const isTyping = () => document.activeElement?.matches('#rows input:not([type=checkbox]), #cats input') ?? false;
+const isTyping = () => document.activeElement?.matches('#rows input:not([type=checkbox]), #cats input:not([type=checkbox])') ?? false;
 function renderRemote() {
   renderPending = isTyping();
   if (renderPending) return;
@@ -380,6 +427,7 @@ function renderRemote() {
 document.addEventListener('focusout', () => setTimeout(() => { if (renderPending) renderRemote(); }));
 
 const syncHooks = {
+  format: FORMAT,
   snapshot: () => ({ categories: state.cats, entries: [...state.entries.values()] }),
   parse: text => { const { cats, entries } = readBackup(text); return { categories: cats, entries }; },
   async apply(data, meta) {
@@ -439,7 +487,7 @@ $('cat-form').onsubmit = ev => {
   if (!name) return;
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   $('cat-new').value = '';
-  saveCats([...state.cats, { id, name }]);
+  saveCats([...state.cats, { id, name, usd: false }]);
 };
 $('export').onclick = exportBackup;
 $('csv').onclick = exportCsv;
@@ -453,7 +501,11 @@ $('import-file').onchange = async ev => {
 (async () => {
   let meta;
   try {
-    await DB.open();
+    await DB.open(() => {
+      $('toast').textContent = 'La app se actualizó. Cerrá las otras ventanas o pestañas de Gastos para continuar.';
+      $('toast').className = 'show error';
+    });
+    $('toast').className = '';
     let cats, entries;
     [cats, entries, meta] = await Promise.all(['categories', 'entries', 'meta'].map(DB.all));
     state.cats = cats.sort((a, b) => a.order - b.order);

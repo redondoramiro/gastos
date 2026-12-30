@@ -9,7 +9,7 @@
 <meta name="color-scheme" content="light dark">
 <title>Gastos mensuales</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%23157347'/%3E%3Cpath d='M4 8.5l2.7 2.7L12 5.5' stroke='%23fff' stroke-width='2' fill='none'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=2">
 </head>
 <body>
 <header class="top">
@@ -29,9 +29,9 @@
     <div class="head">
       <h2 id="month-title"></h2>
       <dl class="totals">
-        <div class="main"><dt>Total</dt><dd id="t-total"></dd></div>
-        <div><dt>Pagado</dt><dd id="t-paid"></dd></div>
-        <div><dt>Pendiente</dt><dd id="t-due"></dd></div>
+        <div class="main"><dt>Total</dt><dd><span id="t-total"></span><span class="usd" id="t-total-usd"></span></dd></div>
+        <div><dt>Pagado</dt><dd><span id="t-paid"></span><span class="usd" id="t-paid-usd"></span></dd></div>
+        <div><dt>Pendiente</dt><dd><span id="t-due"></span><span class="usd" id="t-due-usd"></span></dd></div>
       </dl>
     </div>
     <div class="rows" id="rows"></div>
@@ -45,9 +45,9 @@
     <div class="head">
       <h2 id="year-title"></h2>
       <dl class="totals">
-        <div class="main"><dt>Total del año</dt><dd id="y-total"></dd></div>
-        <div><dt>Pagado</dt><dd id="y-paid"></dd></div>
-        <div><dt>Pendiente</dt><dd id="y-due"></dd></div>
+        <div class="main"><dt>Total del año</dt><dd><span id="y-total"></span><span class="usd" id="y-total-usd"></span></dd></div>
+        <div><dt>Pagado</dt><dd><span id="y-paid"></span><span class="usd" id="y-paid-usd"></span></dd></div>
+        <div><dt>Pendiente</dt><dd><span id="y-due"></span><span class="usd" id="y-due-usd"></span></dd></div>
       </dl>
     </div>
     <div class="scroll" tabindex="0" role="region" aria-label="Tabla anual"><table id="year-table"></table></div>
@@ -97,8 +97,8 @@
 
 <div id="toast" role="status" aria-live="polite"></div>
 
-<script src="db.js"></script>
-<script src="sync.js"></script>
-<script src="app.js"></script>
+<script src="db.js?v=2"></script>
+<script src="sync.js?v=2"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

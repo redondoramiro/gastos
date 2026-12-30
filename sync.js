@@ -24,7 +24,7 @@ const Sync = (() => {
   }
 
   function merge(base, local, remote) {
-    const from = base ?? { categories: [], entries: [] };
+    const from = normalize(base ?? { categories: [], entries: [] });
     // La primera vez no se agregan los conceptos de fábrica que no tengan gastos cargados.
     const used = new Set(local.entries.map(e => e.category));
     const localCats = base ? local.categories : local.categories.filter(c => used.has(c.id));
@@ -38,9 +38,10 @@ const Sync = (() => {
   function normalize({ categories, entries }) {
     return {
       categories: [...categories].sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : 1))
-        .map(({ id, name }, order) => ({ id, name, order })),
+        .map(({ id, name, usd }, order) => ({ id, name, order, usd: usd === true })),
       entries: [...entries].sort((a, b) => a.id < b.id ? -1 : 1)
-        .map(({ id, month, category, amount, due, paid, note }) => ({ id, month, category, amount, due, paid, note })),
+        .map(({ id, month, category, amount, usd, due, paid, note }) =>
+          ({ id, month, category, amount, usd: usd ?? null, due, paid, note })),
     };
   }
   const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -86,12 +87,15 @@ const Sync = (() => {
     if (!res.ok) throw new SyncError(`GitHub respondió con un error (${res.status}).`);
     const file = await res.json();
     try { return { sha: file.sha, data: normalize(app.parse(decode(file.content))) }; }
-    catch { throw new SyncError(`${FILE} está dañado en GitHub. No se modificó. Podés recuperar una versión anterior desde su historial.`); }
+    catch (err) {
+      if (err.message === 'version') throw new SyncError('Hay una versión más nueva de la app. Recargá la página.');
+      throw new SyncError(`${FILE} está dañado en GitHub. No se modificó. Podés recuperar una versión anterior desde su historial.`);
+    }
   }
 
   // Devuelve el nuevo sha, o null si otro dispositivo guardó antes.
   async function push(conf, data, sha) {
-    const text = JSON.stringify({ app: 'gastos', version: 1, savedAt: new Date().toISOString(), ...data }, null, 2);
+    const text = JSON.stringify({ ...app.format, savedAt: new Date().toISOString(), ...data }, null, 2);
     const res = await api(conf, `/contents/${FILE}`, { method: 'PUT',
       body: JSON.stringify({ message: 'Actualizar gastos', content: encode(text), ...(sha && { sha }) }) });
     if (res.status === 409 || res.status === 422) return null;

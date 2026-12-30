@@ -15,6 +15,10 @@ Sin la clave de acceso, quien entre al link ve la app vacía.
 2. Abrí `https://redondoramiro.github.io/gastos/` y tocá **Conectar con GitHub**. Ahí están los pasos para crear el repositorio privado y la clave.
 3. Repetí la conexión en cada dispositivo. Conviene crear una clave por dispositivo: si perdés el celular, borrás solo la suya en GitHub.
 
+## Dólares
+
+En **Editar conceptos**, marcá `US$` en los que también se cobran en dólares. Los dólares se suman aparte y no se convierten a pesos.
+
 ## Para tener en cuenta
 
 - La clave se guarda en el navegador del dispositivo. No la subas a este repositorio ni la uses en computadoras ajenas.
@@ -30,3 +34,5 @@ Sin la clave de acceso, quien entre al link ve la app vacía.
 - `db.js`: copia local en IndexedDB
 - `sync.js`: lectura y guardado en GitHub
 - `app.js`: pantallas, cálculos y respaldo
+
+Al cambiar un `.js` o `.css`, subí el número de `?v=` en `index.html` para que los navegadores no usen la versión anterior.
